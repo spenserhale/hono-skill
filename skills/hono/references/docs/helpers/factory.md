@@ -4,13 +4,15 @@ source: https://github.com/honojs/website/blob/main/docs/helpers/factory.md
 
 # Factory Helper
 
-The Factory Helper provides useful functions for creating Hono's components such as Middleware. Sometimes it's difficult to set the proper TypeScript types, but this helper facilitates that.
+The Factory Helper provides `createFactory()`, which creates Hono's components, such as an app, handlers and middleware, with one `Env` type.
+
+To define a handler or middleware without a factory, use `defineHandler()` and `defineMiddleware()` in the [Handler Helper](/docs/helpers/handler).
 
 ## Import
 
 ```ts
 import { Hono } from 'hono'
-import { createFactory, createMiddleware } from 'hono/factory'
+import { createFactory } from 'hono/factory'
 ```
 
 ## `createFactory()`
@@ -49,53 +51,31 @@ const factory = createFactory({
 const app = factory.createApp() // `strict: false` is applied
 ```
 
-## `createMiddleware()`
+## `factory.defineHandler()`
 
-`createMiddleware()` is shortcut of `factory.createMiddleware()`.
-This function will create your custom middleware.
+`factory.defineHandler()` is `defineHandler()` with the `Env` of the factory. Everything in [`defineHandler()`](/docs/helpers/handler#definehandler) applies.
 
 ```ts
-const messageMiddleware = createMiddleware(async (c, next) => {
-  await next()
-  c.res.headers.set('X-Message', 'Good morning!')
+const factory = createFactory<Env>()
+
+const getUser = factory.defineHandler((c) => {
+  return c.get('foo') // `string`
 })
+
+app.get('/users/:id', getUser)
 ```
 
-Tip: If you want to get an argument like `message`, you can create it as a function like the following.
+## `factory.defineMiddleware()`
+
+`factory.defineMiddleware()` is [`defineMiddleware()`](/docs/helpers/handler#definemiddleware) with the `Env` of the factory.
 
 ```ts
-const messageMiddleware = (message: string) => {
-  return createMiddleware(async (c, next) => {
-    await next()
-    c.res.headers.set('X-Message', message)
-  })
-}
+const factory = createFactory<Env>()
 
-app.use(messageMiddleware('Good evening!'))
-```
-
-## `factory.createHandlers()`
-
-`createHandlers()` helps to define handlers in a different place than `app.get('/')`.
-
-```ts
-import { createFactory } from 'hono/factory'
-import { logger } from 'hono/logger'
-
-// ...
-
-const factory = createFactory()
-
-const middleware = factory.createMiddleware(async (c, next) => {
+const middleware = factory.defineMiddleware(async (c, next) => {
   c.set('foo', 'bar')
   await next()
 })
-
-const handlers = factory.createHandlers(logger(), middleware, (c) => {
-  return c.json(c.var.foo)
-})
-
-app.get('/api', ...handlers)
 ```
 
 ## `factory.createApp()`
@@ -105,7 +85,7 @@ app.get('/api', ...handlers)
 If your application is like this, you have to set the `Env` in two places:
 
 ```ts
-import { createMiddleware } from 'hono/factory'
+import { defineMiddleware } from 'hono/handler'
 
 type Env = {
   Variables: {
@@ -116,8 +96,8 @@ type Env = {
 // 1. Set the `Env` to `new Hono()`
 const app = new Hono<Env>()
 
-// 2. Set the `Env` to `createMiddleware()`
-const mw = createMiddleware<Env>(async (c, next) => {
+// 2. Set the `Env` to `defineMiddleware()`
+const mw = defineMiddleware<Env>(async (c, next) => {
   await next()
 })
 
@@ -136,8 +116,8 @@ const factory = createFactory<Env>()
 
 const app = factory.createApp()
 
-// factory also has `createMiddleware()`
-const mw = factory.createMiddleware(async (c, next) => {
+// factory also has `defineMiddleware()`
+const mw = factory.defineMiddleware(async (c, next) => {
   await next()
 })
 ```
@@ -176,4 +156,38 @@ app.post('/posts', (c) => {
   c.var.db.insert()
   // ...
 })
+```
+
+## `createMiddleware()`
+
+**`createMiddleware()` is deprecated**. Use [`defineMiddleware()`](/docs/helpers/handler#definemiddleware) in `hono/handler` instead. It is the same function with a new name, and `factory.createMiddleware()` is `factory.defineMiddleware()`.
+
+```ts
+// Before
+const mw = createMiddleware(async (c, next) => {
+  await next()
+})
+
+// After
+const mw = defineMiddleware(async (c, next) => {
+  await next()
+})
+```
+
+## `factory.createHandlers()`
+
+**`factory.createHandlers()` is deprecated**. Use [`defineHandler()`](/docs/helpers/handler#definehandler) instead, and pass the middleware before the handler.
+
+```ts
+// Before
+const handlers = factory.createHandlers(logger(), middleware, (c) => {
+  return c.json(c.var.foo)
+})
+app.get('/api', ...handlers)
+
+// After
+const handler = factory.defineHandler(logger(), middleware, (c) => {
+  return c.json(c.var.foo)
+})
+app.get('/api', handler)
 ```

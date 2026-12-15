@@ -103,7 +103,7 @@ Then, magically, completion works and the endpoint path and request type are sug
 ![](/images/sc03.gif)
 
 ```ts
-import { AppType } from './server'
+import type { AppType } from './server'
 import { hc } from 'hono/client'
 
 const client = hc<AppType>('/api')
@@ -129,18 +129,15 @@ Sharing API specifications means that you can be aware of server-side changes.
 
 ## With React
 
-You can create applications on Cloudflare Pages using React.
+You can create applications on Cloudflare Workers using React.
 
 The API server.
 
 ```ts
-// functions/api/[[route]].ts
+// src/index.ts
 import { Hono } from 'hono'
-import { handle } from 'hono/cloudflare-pages'
 import * as z from 'zod'
 import { zValidator } from '@hono/zod-validator'
-
-const app = new Hono()
 
 const schema = z.object({
   id: z.string(),
@@ -151,7 +148,7 @@ type Todo = z.infer<typeof schema>
 
 const todos: Todo[] = []
 
-const route = app
+const api = new Hono()
   .post('/todo', zValidator('form', schema), (c) => {
     const todo = c.req.valid('form')
     todos.push(todo)
@@ -159,18 +156,23 @@ const route = app
       message: 'created!',
     })
   })
-  .get((c) => {
+  .get('/todo', (c) => {
     return c.json({
       todos,
     })
   })
 
-export type AppType = typeof route
+export type AppType = typeof api
 
-export const onRequest = handle(app, '/api')
+const app = new Hono()
+app.route('/api', api)
+
+export default app
 ```
 
 The client with React and React Query.
+The RPC client returns a fetch-compatible response, so an unsuccessful HTTP status does not reject the promise.
+Check `res.ok` and throw in the mutation function so React Query calls `onError` instead of `onSuccess`.
 
 ```tsx
 // src/App.tsx
@@ -180,8 +182,12 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query'
-import { AppType } from '../functions/api/[[route]]'
-import { hc, InferResponseType, InferRequestType } from 'hono/client'
+import type { AppType } from '../functions/api/[[route]]'
+import {
+  hc,
+  type InferResponseType,
+  type InferRequestType,
+} from 'hono/client'
 
 const queryClient = new QueryClient()
 const client = hc<AppType>('/api')
@@ -214,6 +220,9 @@ const Todos = () => {
       const res = await $post({
         form: todo,
       })
+      if (!res.ok) {
+        throw new Error(`Failed to create todo: ${res.status}`)
+      }
       return await res.json()
     },
     onSuccess: async () => {

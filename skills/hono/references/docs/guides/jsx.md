@@ -183,6 +183,13 @@ app.get('/foo', (c) => {
 })
 ```
 
+## URL attributes
+
+Attribute values are escaped, but URLs are not validated. A value like `javascript:alert(1)` in `href`, `src`, `action`, or `formAction` is rendered as is.
+
+> **Warning**
+If a URL comes from user input, check its scheme before you pass it to an attribute.
+
 ## Memoization
 
 Optimize your components by memoizing computed strings using `memo`:
